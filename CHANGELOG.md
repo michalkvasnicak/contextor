@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/michalkvasnicak/contextor/compare/v0.1.1...v0.2.0) (2026-12-02)
+
+
+### Features
+
+* **contextor:** report reindexed file count ([f6a7a71](https://github.com/michalkvasnicak/contextor/commit/f6a7a71a3afd7ecb9ad13d3009db48cb8637504f))
+
 ## [0.1.1](https://github.com/michalkvasnicak/contextor/compare/v0.1.0...v0.1.1) (2026-11-27)
 
 
