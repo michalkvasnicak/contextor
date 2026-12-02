@@ -13,7 +13,7 @@ use crate::extract::Language;
 // Bump when the schema or extraction rules change to invalidate cached results.
 const INDEX_VERSION: u32 = 2;
 
-pub fn update(root: &Path) -> Result<()> {
+pub fn update(root: &Path) -> Result<usize> {
     let path = database_path(root)?;
     fs::create_dir_all(path.parent().expect("database path has a parent"))?;
     let mut connection =
@@ -23,9 +23,9 @@ pub fn update(root: &Path) -> Result<()> {
 
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     initialize(&transaction)?;
-    refresh(&transaction, root)?;
+    let reindexed = refresh(&transaction, root)?;
     transaction.commit()?;
-    Ok(())
+    Ok(reindexed)
 }
 
 pub fn query(root: &Path, identifier: &str, limit: u32) -> Result<Vec<Match>> {
@@ -137,8 +137,9 @@ fn inventory(db: &Transaction<'_>) -> Result<HashMap<String, CachedFile>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn refresh(db: &Transaction<'_>, root: &Path) -> Result<()> {
+fn refresh(db: &Transaction<'_>, root: &Path) -> Result<usize> {
     let mut unseen = inventory(db)?;
+    let mut reindexed = 0;
     let walker = WalkBuilder::new(root)
         .require_git(false)
         .filter_entry(|entry| {
@@ -160,14 +161,17 @@ fn refresh(db: &Transaction<'_>, root: &Path) -> Result<()> {
             continue;
         };
         let previous = unseen.remove(relative);
-        refresh_file(db, path, relative, language, previous.as_ref())
-            .with_context(|| format!("indexing {}", path.display()))?;
+        if refresh_file(db, path, relative, language, previous.as_ref())
+            .with_context(|| format!("indexing {}", path.display()))?
+        {
+            reindexed += 1;
+        }
     }
     let mut delete = db.prepare("DELETE FROM files WHERE path = ?1")?;
     for path in unseen.keys() {
         delete.execute([path])?;
     }
-    Ok(())
+    Ok(reindexed)
 }
 
 fn file_stamp(metadata: &Metadata) -> Option<String> {
@@ -194,10 +198,10 @@ fn refresh_file(
     relative: &str,
     language: Language,
     previous: Option<&CachedFile>,
-) -> Result<()> {
+) -> Result<bool> {
     let stamp = file_stamp(&path.metadata()?);
     if stamp.is_some() && previous.is_some_and(|file| file.stamp == stamp) {
-        return Ok(());
+        return Ok(false);
     }
     let bytes = fs::read(path)?;
     let hash = blake3::hash(&bytes);
@@ -207,7 +211,7 @@ fn refresh_file(
     )?
     .execute(params![relative, stamp, hash.as_bytes().as_slice()])?;
     if previous.is_some_and(|file| file.hash.as_slice() == hash.as_bytes()) {
-        return Ok(());
+        return Ok(false);
     }
 
     db.prepare_cached("DELETE FROM annotations WHERE path = ?1")?
@@ -229,7 +233,7 @@ fn refresh_file(
             ])?;
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 fn lookup(db: &Transaction<'_>, identifier: &str, limit: u32) -> Result<Vec<Match>> {

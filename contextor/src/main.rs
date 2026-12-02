@@ -85,7 +85,12 @@ fn run() -> Result<()> {
     let cli = Cli::parse();
     let root = std::env::current_dir()?.canonicalize()?;
     match cli.command {
-        Command::Index => index::update(&root),
+        Command::Index => {
+            let reindexed = index::update(&root)?;
+            let noun = if reindexed == 1 { "file" } else { "files" };
+            writeln!(io::stdout().lock(), "Reindexed {reindexed} {noun}")?;
+            Ok(())
+        }
         Command::Serve { listen } => server::serve(root, listen),
         Command::Features { format } => print_results(&index::features(&root)?, format),
         Command::Query {

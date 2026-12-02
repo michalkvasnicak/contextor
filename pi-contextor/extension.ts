@@ -114,10 +114,10 @@ export default function (pi: ExtensionAPI): void {
     handler: async (_args, ctx) => {
       ctx.ui.setStatus('contextor', 'Contextor: indexing…');
       try {
-        await runContextor(ctx.cwd, ['index'], INDEX_TIMEOUT_MS);
+        const summary = await runContextor(ctx.cwd, ['index'], INDEX_TIMEOUT_MS);
         draftQueries.clear();
         featureListCache = undefined;
-        ctx.ui.notify('Contextor index updated', 'info');
+        ctx.ui.notify(summary ? `Contextor: ${summary}` : 'Contextor index updated', 'info');
       } catch (error) {
         ctx.ui.notify(`Contextor could not update the index: ${String(error)}`, 'error');
       } finally {
